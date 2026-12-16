@@ -2,9 +2,9 @@
 
 **Local file triage for binaries, packages and network captures.** Inspect a file, see what informed the verdict and compare it with a second sample. The browser runs the analysis on your device.
 
-[Watch the walkthrough](web/tour.mp4) · [Engine reference](docs/engineering.md) · [Integration tests](tests/wasm_integration.mjs)
+[Open TraceSketch](https://tracesketch.vercel.app) · [Watch the walkthrough](https://tracesketch.vercel.app/tour.mp4) · [Engine reference](docs/engineering.md) · [Integration tests](tests/wasm_integration.mjs)
 
-[![TraceSketch workbench with sample library and local analysis pipeline](docs/desk.jpg)](web/tour.mp4)
+[![TraceSketch workbench with sample library and local analysis pipeline](docs/desk.jpg)](https://tracesketch.vercel.app/tour.mp4)
 
 ## Try a comparison
 
