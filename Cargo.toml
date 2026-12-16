@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tracesketch-core",
+    "crates/tracesketch-cli",
+    "crates/tracesketch-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[profile.release]
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
+codegen-units = 1

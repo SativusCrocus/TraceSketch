@@ -1,0 +1,14 @@
+name = "tracesketch-edge"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "../web"
+binding = "ASSETS"
+
+[vars]
+PUBLIC_ORIGIN = "https://tracesketch.dev"
+# Set secrets via `wrangler secret put`:
+# - STRIPE_SECRET_KEY
+# - STRIPE_PRICE_PRO_MONTHLY   ($99/mo Pro)
+# - STRIPE_PRICE_TEAM_MONTHLY  ($399/mo Team)

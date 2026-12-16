@@ -1,0 +1,60 @@
+name: TraceSketch CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-native-and-tests:
+    name: Rust Native Build & Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy lints
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run full Rust test suite
+        run: cargo test --workspace
+      - name: Build native release CLI
+        run: cargo build --release -p tracesketch-cli
+
+  wasm32-build-and-size-gate:
+    name: 32-bit WASM Build, wasm-opt -Os, Brotli Gate & Node Integration Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install binaryen & brotli
+        run: sudo apt-get update && sudo apt-get install -y binaryen brotli
+      - name: Build 32-bit WASM release module
+        run: cargo build --release -p tracesketch-wasm --target wasm32-unknown-unknown
+      - name: Optimize with wasm-opt -Os
+        run: |
+          wasm-opt -Os \
+            target/wasm32-unknown-unknown/release/tracesketch_wasm.wasm \
+            -o target/wasm32-unknown-unknown/release/tracesketch_wasm.opt.wasm
+          mkdir -p web/wasm
+          cp target/wasm32-unknown-unknown/release/tracesketch_wasm.opt.wasm web/wasm/tracesketch_wasm.wasm
+      - name: Enforce Brotli size budget (< 2.2 MB)
+        run: |
+          brotli -9 -k -f web/wasm/tracesketch_wasm.wasm
+          SIZE=$(stat -c%s web/wasm/tracesketch_wasm.wasm.br)
+          echo "Brotli WASM size: ${SIZE} bytes"
+          test "${SIZE}" -lt 2306867
+      - name: Run Node.js single-crossing WASM integration tests
+        run: node tests/wasm_integration.mjs
