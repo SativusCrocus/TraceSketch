@@ -120,7 +120,7 @@ function drainQueue() {
 function renderHistory() {
   historyCount.textContent = String(sessionHistory.length);
   if (sessionHistory.length === 0) {
-    historyList.innerHTML = `<li class="history-empty">No artifacts analyzed yet. Drop files or click a demo above.</li>`;
+    historyList.innerHTML = `<li class="history-empty">No artifacts analyzed yet. Drop files or run a sample.</li>`;
     return;
   }
   historyList.innerHTML = sessionHistory
@@ -159,6 +159,9 @@ function selectArtifact(idx) {
   metricThroughput.textContent = `${mbps.toFixed(1)} MB/s`;
 
   el("art-name").textContent = r.artifact_name;
+  showFinding(r);
+  document.querySelector("[data-tab=card]").click();
+  window.scrollTo(0,0);
   const vBadge = el("art-verdict");
   vBadge.textContent = r.verdict_tier;
   vBadge.className = `verdict-badge v-${r.verdict_tier}`;
@@ -384,6 +387,9 @@ el("btn-apply-feeds").addEventListener("click", () => {
 el("btn-clear-history").addEventListener("click", () => {
   sessionHistory.length = 0;
   activeIdx = -1;
+  statusText.textContent = "Engine ready · Local WASM";
+  metricLatency.textContent = "— ms"; metricThroughput.textContent = "— MB/s";
+  window.scrollTo(0,0);
   emptyState.classList.remove("hidden");
   inspector.classList.add("hidden");
   renderHistory();
@@ -599,3 +605,33 @@ el("pick").onclick = () => fileInput.click();
 dropzone.onkeydown = e => {
   if (["Enter", " "].includes(e.key)) { e.preventDefault(); fileInput.click(); }
 };
+
+function showFinding(r) {
+  const coverage = (r.analysis_coverage_ratio * 100).toFixed(1);
+  const unicode = r.package_dna?.glassworm?.flagged;
+  const opaque = r.verdict_tier === "OPAQUE_PACKED";
+  const [title, detail] = opaque
+    ? ["Too little is visible", "Coverage is below 40%. TraceSketch withholds a family match. Request an unpacked copy before making a decision."]
+    : unicode
+      ? ["Hidden Unicode detected", "Characters you may not see in the source can carry data. Review the indicators in Evidence before installing this package."]
+      : r.risk_signals.length
+        ? ["Review the flagged patterns", "Check the evidence against a known version from the publisher before trusting this file."]
+        : ["No risk signals flagged", "Static analysis can miss behaviour. Verify the source and signature before using this file."];
+  el("finding").innerHTML = '<div><small>ASSESSMENT</small><h2>' + title + '</h2><p>' + detail +
+    '</p></div><div><small>ANALYSIS COVERAGE</small><strong>' + coverage +
+    '%</strong><meter min="0" max="100" value="' + coverage + '" aria-label="Analysis coverage"></meter></div>';
+}
+const cinema = el("cinema");
+const movie = cinema.querySelector("video");
+el("tour").onclick = () => { cinema.showModal(); movie.play().catch(() => {}); };
+el("close").onclick = () => cinema.close();
+cinema.onclose = () => movie.pause();
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", async e => {
+  e.preventDefault();
+  if (dropzone.contains(e.target)) return;
+  for (const file of e.dataTransfer.files) {
+    if (file.size > 32 * 1024 * 1024) { showToast("Choose files up to 32 MiB each."); continue; }
+    enqueueBuffer(await file.arrayBuffer(), file.name);
+  }
+});

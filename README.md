@@ -2,15 +2,15 @@
 
 **Local file triage for binaries, packages and network captures.** Inspect a file, see what informed the verdict and compare it with a second sample. The browser runs the analysis on your device.
 
-[Open TraceSketch](https://tracesketch.vercel.app) · [Watch the walkthrough](https://tracesketch.vercel.app/tour.mp4) · [Engine reference](docs/engineering.md) · [Integration tests](tests/wasm_integration.mjs)
+[Open TraceSketch](https://tracesketch.vercel.app) · [Watch the 43-second investigation](https://tracesketch.vercel.app/tour.mp4) · [Engine reference](docs/engineering.md) · [Integration tests](tests/wasm_integration.mjs)
 
-[![TraceSketch workbench with sample library and local analysis pipeline](docs/desk.jpg)](https://tracesketch.vercel.app/tour.mp4)
+[![TraceSketch file inspection and sample library](docs/desk.jpg)](https://tracesketch.vercel.app/tour.mp4)
 
 ## Try a comparison
 
-1. Choose **Try a sample**. The synthetic JavaScript fixture contains hidden Unicode. Open **Deep DNA Inspector** to examine the evidence.
-2. Choose **Packed binary**. When coverage falls below 40%, the engine returns `OPAQUE_PACKED` and withholds family attribution.
-3. Open **Side-by-Side Diff**. Compare coverage and signals, then select a session entry to export its PNG, SVG, JSON or SARIF report.
+1. Choose **Run a sample**. The synthetic JavaScript fixture contains hidden Unicode. Open **Evidence** to examine the evidence.
+2. Choose **Packed EXE**. When coverage falls below 40%, the engine returns `OPAQUE_PACKED` and withholds family attribution.
+3. Open **Compare**. Compare coverage and signals, then select a session entry to export its PNG, SVG, JSON or SARIF report.
 
 A similarity score suggests a connection to investigate. Low risk does not establish that a file is safe to run.
 

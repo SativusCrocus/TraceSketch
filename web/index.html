@@ -6,18 +6,19 @@
   <title>TraceSketch — Zero-Upload Local-First Digital DNA Workbench</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self';" />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="studio.css"/>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span id="engine-dot" class="badge-dot loading"></span>
+      <svg width="36" height="36" viewBox="0 0 36 36"><path fill="#ff5320" d="M0 9L18 0 36 9 18 18Z"/><path d="M0 13L18 22 36 13V19L18 28 0 19ZM0 23L18 32 36 23V28L18 37 0 28Z"/></svg>
       <strong>TraceSketch</strong>
       
     </div>
     <div class="topbar-right">
-      <a class="nav-link" href="tour.mp4">▷ Watch walkthrough</a>
-      <button id="btn-toggle-feeds" type="button" class="btn btn-ghost">Feeds &amp; Lineage</button>
-      <a class="nav-link" href="https://github.com/SativusCrocus/TraceSketch">GitHub ↗</a>
+      <button class="nav-link" id="tour">Watch the tour</button>
+      <button id="btn-toggle-feeds" type="button" class="btn btn-ghost">Local feeds</button>
+      <a class="nav-link" href="https://github.com/SativusCrocus/TraceSketch">GitHub →</a>
     </div>
   </header>
 
@@ -42,27 +43,21 @@
     </div>
   </section>
 
-  <main class="workbench">
-    <!-- Left Sidebar: Dropzone + Batch Queue / Session History -->
-    <aside class="sidebar">
-      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop one or more artifacts to analyze locally">
-        <input id="file-input" type="file" multiple hidden />
-        <div class="drop-icon">⇧</div>
-        <h2>Drop files or click to browse</h2>
-        <p>PE / ELF / Mach-O &bull; npm / PyPI / Cargo &bull; PCAP / PCAPNG / HAR</p>
-      </div>
-
-      <div class="demo-panel">
-        <div class="panel-title">Sample library</div>
-        <div class="demo-grid">
-          <button type="button" class="btn btn-secondary" data-demo="go-upx">Go / UPX</button>
-          <button type="button" class="btn btn-secondary" data-demo="glassworm">Glassworm npm</button>
-          <button type="button" class="btn btn-secondary" data-demo="opaque-vmp">Packed binary</button>
-          <button type="button" class="btn btn-secondary" data-demo="utls-pcap">TLS capture</button>
-        </div>
-      </div>
-
-      <div class="history-panel">
+  <dialog id="cinema"><button id="close">Close ×</button><video controls playsinline preload="none" src="tour.mp4"></video></dialog>
+<main>
+<div class="line"><span><i id="engine-dot" class="badge-dot loading"></i> <span id="status-text" role="status">Starting local engine…</span></span><span>STATIC ANALYSIS &nbsp; / &nbsp; V.01</span></div>
+<div id="empty-state" class="empty-state">
+<div><small>FILE FORENSICS &nbsp; / &nbsp; 001</small>
+<h1>What’s inside<br>this file<span>?</span></h1>
+<p>Check a package, executable or network capture for suspicious patterns without running it or uploading it.</p>
+<div class="actions"><button id="pick">Select files &nbsp; +</button><button data-demo="glassworm">Run a sample &nbsp; →</button></div>
+<div class="note">Or drop files here &nbsp;·&nbsp; 32 MiB per file</div></div>
+<img src="layers.svg" alt="Layers of local file analysis from bytes to extracted signals">
+</div>
+<div class="desk"><aside class="sidebar">
+<div id="dropzone" tabindex="0" role="button" aria-label="Add files">＋ &nbsp; Add files<input type="file" multiple hidden id="file-input"></div>
+<section class="demo-panel"><div class="panel-title">Sample files <span>/ Synthetic</span></div><div class="demo-grid">
+<button data-demo="glassworm"><b>01</b><span>JavaScript<em>Hidden Unicode</em></span><i>→</i></button><button data-demo="opaque-vmp"><b>02</b><span>Packed EXE<em>Limited visibility</em></span><i>→</i></button><button data-demo="go-upx"><b>03</b><span>Go binary<em>Build signatures</em></span><i>→</i></button><button data-demo="utls-pcap"><b>04</b><span>Packet capture<em>TLS fingerprints</em></span><i>→</i></button></div></section><div class="history-panel">
         <div class="panel-header">
           <span class="panel-title">Session (<span id="history-count">0</span>)</span>
           <button id="btn-clear-history" type="button" class="btn-link">Clear</button>
@@ -75,24 +70,6 @@
 
     <!-- Right Workspace: Telemetry Bar + Tabbed Inspector -->
     <section class="main-pane">
-      <div class="telemetry-bar">
-        <div id="status-text">Initializing 32-bit WASM engine in isolated Web Worker...</div>
-        <div class="telemetry-metrics mono">
-          <span id="metric-latency">-- ms</span>
-          <span class="sep">|</span>
-          <span id="metric-throughput">-- MB/s</span>
-          <span class="sep">|</span>
-          <span id="metric-egress" class="ok-text">0 B uploaded</span>
-        </div>
-      </div>
-
-      <div id="empty-state" class="empty-state">
-<small>01 &nbsp; / &nbsp; ARTIFACT ANALYSIS</small>
-<h1>Inspect a file.<br><em>Keep it local.</em></h1>
-<p>Trace the origins of binaries, packages and network captures in your browser. Compare structural clues and export the evidence.</p>
-<button class="btn btn-primary" id="pick">Select files &nbsp; ↗</button> <button class="btn btn-secondary" data-demo="glassworm">▷ &nbsp; Try a sample</button>
-</div>
-<section class="pipeline"><small>02 &nbsp; / &nbsp; HOW IT WORKS</small><img src="flow.svg" alt="File bytes pass to a Web Worker running Rust in WebAssembly. Review signals and export a report locally."></section>
       <div id="inspector" class="inspector hidden">
         <!-- Artifact Header & Export Actions -->
         <div class="artifact-header">
@@ -117,27 +94,27 @@
           </div>
         </div>
 
-        <!-- Risk Signals Banner -->
+        <section id="finding"></section>
         <div id="signals-bar" class="signals-bar"></div>
 
         <!-- Tabs -->
         <div class="tabs" role="tablist">
-          <button type="button" class="tab active" data-tab="card">Phenotype Card</button>
-          <button type="button" class="tab" data-tab="dna">Deep DNA Inspector</button>
-          <button type="button" class="tab" data-tab="kinship">Kinship &amp; Lineage</button>
-          <button type="button" class="tab" data-tab="diff">Side-by-Side Diff</button>
+          <button type="button" class="tab active" data-tab="card">Report card</button>
+          <button type="button" class="tab" data-tab="dna">Evidence</button>
+          <button type="button" class="tab" data-tab="kinship">Similarity</button>
+          <button type="button" class="tab" data-tab="diff">Compare</button>
           <button type="button" class="tab" data-tab="json">Raw JSON</button>
         </div>
 
-        <!-- Tab 1: Phenotype Card -->
+        <!-- Tab 1: Report card -->
         <div id="tab-card" class="tab-panel active">
           <div id="svg-preview" class="svg-preview"></div>
           <div class="card-footer mono">
-            Canonical SVG SHA-256: <span id="meta-svg-sha"></span> (Script-free, PII-sanitized 1200&times;630)
+            Canonical SVG SHA-256: <span id="meta-svg-sha"></span>
           </div>
         </div>
 
-        <!-- Tab 2: Deep DNA Inspector -->
+        <!-- Tab 2: Evidence -->
         <div id="tab-dna" class="tab-panel">
           <div id="dna-grid" class="dna-grid"></div>
         </div>
@@ -147,7 +124,7 @@
           <div id="kinship-view" class="kinship-view"></div>
         </div>
 
-        <!-- Tab 4: Side-by-Side Diff -->
+        <!-- Tab 4: Compare -->
         <div id="tab-diff" class="tab-panel">
           <div class="diff-controls">
             <label>Left: <select id="diff-left"></select></label>
@@ -166,10 +143,11 @@
         </div>
       </div>
     </section>
-  </main>
+  </div><footer><span>TraceSketch &nbsp; / &nbsp; On-device analysis</span><span id="metric-latency">— ms</span><span id="metric-throughput">— MB/s</span><span id="metric-egress">0 B uploaded</span></footer></main>
 
   <div id="toast" class="toast hidden"></div>
 
   <script type="module" src="./app.js"></script>
 </body>
 </html>
+
