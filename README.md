@@ -51,3 +51,11 @@ The CLI uses the same Rust core and supports directory scans. See the [build ins
 The browser accepts up to 32 MiB per file. Large batches can still exhaust memory. Keep sanitisation enabled and review exports for sensitive names, paths and identifiers. Close the tab to discard in-memory feeds and results. Downloads remain on disk.
 
 Vercel publishes only `web/`. The optional Cloudflare billing backend in `worker/` is separate and inactive in this deployment. No account or payment credentials are required for local analysis.
+
+## Interpreting results
+
+Unicode formatting is a clue. Ordinary emoji presentation selectors do not imply a hidden payload. The Unicode risk rule requires additional execution indicators. Review the evidence before making an approval or blocking decision.
+
+`NOT_ANALYSED` means the engine found no usable input. Coverage is zero, family attribution is withheld and SARIF records a scan warning. The CLI writes the report and exits with code 2 for an incomplete scan. An operating-system read error also exits with code 2. A packed file with limited visibility can still produce `OPAQUE_PACKED`.
+
+Coverage is a heuristic estimate by format, not a measured percentage of bytes examined or a probability of safety. Consumers of the v1 JSON should handle `NOT_ANALYSED` explicitly.

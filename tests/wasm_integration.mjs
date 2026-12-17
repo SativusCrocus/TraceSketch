@@ -155,4 +155,34 @@ export function run(x) {
   console.log(`[PASS] WASM Go-UPX ELF + Custom Lineage (${elapsedMs.toFixed(2)} ms)`);
 }
 
-console.log("All TraceSketch 32-bit WASM single-crossing integration tests passed!");
+// Emoji presentation, direction controls and encoded text alone do not prove execution.
+for (const value of ["☀️☁️🌧️⛈️", "\u202e", encodeGlasswormBytes("ordinary text")]) {
+  const { report } = runSingleCrossing(enc.encode(`const label = "${value}";`), { filename: "weather.js" }).bundle;
+  assert.equal(report.verdict_tier, "BENIGN_BASELINE");
+  assert.equal(report.kinship.attributed_family, null);
+  if (value.includes("\ufe0f")) {
+    assert.equal(report.package_dna.glassworm.variation_selector_count, 4);
+    assert.equal(report.package_dna.glassworm.decoded_payload_preview, null);
+  } else {
+    assert.equal(report.package_dna.glassworm.flagged, true);
+  }
+}
+console.log("[PASS] Unicode-only observations do not imply risk or family membership");
+
+for (const [filename, body] of [
+  ["empty.js", ""], ["empty.bin", ""], ["blank.js", " \n\t"],
+  ["invalid.js", Uint8Array.of(255, 254)], ["nul.js", "\0\0"],
+  ["broken.js", "function {{{"], ["package.json", "{"], ["broken.har", "{}"],
+  ["bad.zip", "PK\x03\x04"], ["unknown.bin", "unrecognised"]
+]) {
+  const bytes = typeof body === "string" ? enc.encode(body) : body;
+  const { report, card_svg } = runSingleCrossing(bytes, { filename }).bundle;
+  assert.equal(report.verdict_tier, "NOT_ANALYSED", filename);
+  assert.equal(report.analysis_coverage_ratio, 0);
+  assert.equal(report.attribution_suppressed, true);
+  assert.equal(report.kinship.attributed_family, null);
+  assert.deepEqual(report.kinship.top_matches, []);
+  assert.match(card_svg, /NOT_ANALYSED/);
+  assert.doesNotMatch(card_svg, /BENIGN_BASELINE/);
+}
+console.log("[PASS] Empty and unreadable inputs have no verdict of safety");

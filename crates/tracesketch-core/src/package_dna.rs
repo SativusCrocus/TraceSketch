@@ -49,6 +49,12 @@ pub fn scan_glassworm_utf8(text: &str) -> GlasswormFinding {
     }
 
     let selector_total = finding.variation_selector_count + finding.supplementary_selector_count;
+    // FE0E and FE0F select text/emoji presentation. Keep counts but do
+    // not interpret ordinary presentation choices as encoded payloads.
+    if decoded_bytes.iter().all(|b| matches!(b, 14 | 15)) && finding.supplementary_selector_count == 0 {
+        finding.flagged = finding.bidi_override_count > 0;
+        return finding;
+    }
     finding.hidden_payload_hint_bytes = selector_total;
     finding.flagged = selector_total >= 4 || finding.bidi_override_count > 0;
 
@@ -147,14 +153,18 @@ pub fn analyze_package_dna(
     let mut susp_hooks = BTreeSet::new();
 
     for (path, content) in &files {
-        report.files_inspected += 1;
         let lower = path.to_ascii_lowercase();
 
         if let Ok(text) = std::str::from_utf8(content) {
-            let gw = scan_glassworm_utf8(text);
-            merge_glassworm(&mut report.glassworm, &gw, path);
+            if text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}').is_empty()
+                || text.contains('\0') {
+                continue;
+            }
 
             if lower.ends_with("package.json") {
+                if !matches!(serde_json::from_str::<serde_json::Value>(text), Ok(serde_json::Value::Object(_))) {
+                    continue;
+                }
                 report.ecosystem = "npm/js".to_string();
                 inspect_package_json(text, &mut report, &mut deps, &mut susp_hooks);
             } else if lower.ends_with("cargo.toml") {
@@ -176,7 +186,7 @@ pub fn analyze_package_dna(
                 || lower.ends_with(".ts")
                 || lower.ends_with(".tsx")
             {
-                let (cfg_hash, sinks) = compute_js_cfg_topology_oxc(text, path);
+                let Some((cfg_hash, sinks)) = parse_js(text, path) else { continue; };
                 report.js_cfg_topology_hashes.insert(path.clone(), cfg_hash);
                 for s in sinks {
                     js_sinks.insert(s);
@@ -184,7 +194,10 @@ pub fn analyze_package_dna(
             } else if lower.ends_with(".py") {
                 inspect_python_source(text, &mut py_imports, &mut py_sinks);
             }
-        } else if lower.ends_with(".pyc") {
+            report.files_inspected += 1;
+            merge_glassworm(&mut report.glassworm, &scan_glassworm_utf8(text), path);
+        } else if lower.ends_with(".pyc") && detect_pyc_version(content).is_some() {
+            report.files_inspected += 1;
             report.python_bytecode_modules.push(path.clone());
             if let Some(v) = detect_pyc_version(content) {
                 pyc_versions.insert(v);
@@ -231,10 +244,17 @@ fn detect_pyc_version(blob: &[u8]) -> Option<String> {
 /// Parse JS/TS with `oxc_parser` and compute a deterministic Control Flow Graph (CFG)
 /// topology hash + dangerous AST sink list.
 pub fn compute_js_cfg_topology_oxc(source: &str, filename: &str) -> (String, Vec<String>) {
+    parse_js(source, filename).unwrap_or_default()
+}
+
+fn parse_js(source: &str, filename: &str) -> Option<(String, Vec<String>)> {
     let allocator = Allocator::default();
     let source_type = SourceType::from_path(filename).unwrap_or_else(|_| SourceType::mjs());
     let parsed = Parser::new(&allocator, source, source_type).parse();
 
+    if parsed.fatal_error || !parsed.diagnostics.is_empty() {
+        return None;
+    }
     let mut cfg_tokens: Vec<&'static str> = Vec::new();
     let mut sinks = BTreeSet::new();
 
@@ -244,7 +264,7 @@ pub fn compute_js_cfg_topology_oxc(source: &str, filename: &str) -> (String, Vec
 
     let joined = cfg_tokens.join(">");
     let hash = sha256_hex(joined.as_bytes());
-    (hash[..16].to_string(), sinks.into_iter().collect())
+    Some((hash[..16].to_string(), sinks.into_iter().collect()))
 }
 
 fn walk_stmt_cfg(stmt: &Statement<'_>, tokens: &mut Vec<&'static str>, sinks: &mut BTreeSet<String>) {

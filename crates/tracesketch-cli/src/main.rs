@@ -176,7 +176,7 @@ fn main() {
                 let bytes = match fs::read(file) {
                     Ok(b) => b,
                     Err(e) => {
-                        eprintln!("tracesketch: failed to read '{}': {}", file.display(), e);
+                        eprintln!("tracesketch: NOT_ANALYSED: failed to read '{}': {}", file.display(), e);
                         process::exit(2);
                     }
                 };
@@ -266,6 +266,10 @@ fn main() {
                 t0.elapsed().as_secs_f64() * 1000.0
             );
 
+            if reports.iter().any(|r| r.verdict_tier == VerdictTier::NotAnalysed) {
+                eprintln!("tracesketch: incomplete scan; at least one file was not analysed");
+                process::exit(2);
+            }
             if policy_triggered {
                 process::exit(3);
             }
@@ -274,7 +278,7 @@ fn main() {
             let content = match fs::read_to_string(&file) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("tracesketch: failed to read '{}': {}", file.display(), e);
+                    eprintln!("tracesketch: NOT_ANALYSED: failed to read '{}': {}", file.display(), e);
                     process::exit(2);
                 }
             };

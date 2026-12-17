@@ -51,6 +51,7 @@ pub fn render_phenotype_card_svg(report: &TraceSketchReport, sanitize_pii: bool)
     let kind_label = xml_escape(&format!("{:?}", report.artifact_kind).to_uppercase());
 
     let (verdict_text, verdict_bg, verdict_fg) = match report.verdict_tier {
+        VerdictTier::NotAnalysed => ("NOT_ANALYSED", "##334155", "##f1f5f9"),
         VerdictTier::OpaquePacked => ("OPAQUE_PACKED (FAIL-CLOSED)", "##7c2d12", "##fdba74"),
         VerdictTier::HighRisk => ("HIGH_RISK", "##7f1d1d", "##fca5a5"),
         VerdictTier::Suspicious => ("SUSPICIOUS", "##713f12", "##fde047"),
@@ -135,7 +136,7 @@ pub fn render_phenotype_card_svg(report: &TraceSketchReport, sanitize_pii: bool)
         ));
         if pkg.glassworm.flagged {
             markers.push(format!(
-                "Glassworm UTF-8: {} VS + {} SuppVS + {} BiDi",
+                "Unicode clues: {} VS + {} SuppVS + {} BiDi",
                 pkg.glassworm.variation_selector_count,
                 pkg.glassworm.supplementary_selector_count,
                 pkg.glassworm.bidi_override_count
@@ -209,7 +210,7 @@ pub fn render_phenotype_card_svg(report: &TraceSketchReport, sanitize_pii: bool)
             r###"<text x="856" y="254" font-family="ui-sans-serif, system-ui, sans-serif" font-size="18" font-weight="700" fill="#fdba74">ATTRIBUTION SUPPRESSED</text>
 <text x="856" y="282" font-family="ui-monospace, monospace" font-size="13" fill="#fed7aa">Fail-Closed Visibility Guard</text>
 <text x="856" y="308" font-family="ui-monospace, monospace" font-size="12" fill="#94a3b8">{reason}</text>
-<text x="856" y="348" font-family="ui-monospace, monospace" font-size="13" fill="#64748b">Composite K: N/A (Opaque)</text>"###
+<text x="856" y="348" font-family="ui-monospace, monospace" font-size="13" fill="#64748b">Composite K: N/A</text>"###
         )
     } else {
         let fam = xml_escape(

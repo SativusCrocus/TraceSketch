@@ -596,3 +596,32 @@ fn test_custom_lineage_record_matching() {
     assert!(bundle.report.kinship.composite_k > 80.0);
     assert!(!bundle.report.kinship.top_matches[0].matched_features.is_empty());
 }
+
+#[test]
+fn unavailable_is_a_scan_gap_in_sarif() {
+    for data in [b"".as_slice(), b"  ", b"\xff\xfe", b"const = ;"] {
+        let bundle = analyze_artifact(data, &AnalyzeOptions {
+            filename: Some("input.js".into()),
+            ..Default::default()
+        });
+        assert_eq!(bundle.report.verdict_tier, VerdictTier::NotAnalysed);
+        assert_eq!(bundle.report.analysis_coverage_ratio, 0.0);
+        assert_eq!(bundle.report.package_dna.as_ref().unwrap().files_inspected, 0);
+        let sarif: serde_json::Value = serde_json::from_str(
+            &tracesketch_core::reports_to_sarif_json(&[bundle.report])
+        ).unwrap();
+        assert_eq!(sarif["runs"][0]["results"][0]["ruleId"], "TRACESKETCH_NOT_ANALYSED");
+        assert_eq!(sarif["runs"][0]["results"][0]["level"], "warning");
+    }
+}
+
+#[test]
+fn weather_icons_do_not_imply_malware() {
+    let report = analyze_artifact("const sky = '☀️☁️🌧️⛈️';".as_bytes(), &AnalyzeOptions {
+        filename: Some("forecast.js".into()),
+        ..Default::default()
+    }).report;
+    assert_eq!(report.verdict_tier, VerdictTier::BenignBaseline);
+    assert!(report.kinship.attributed_family.is_none());
+    assert!(!report.package_dna.unwrap().glassworm.flagged);
+}

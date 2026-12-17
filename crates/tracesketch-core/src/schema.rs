@@ -78,6 +78,7 @@ pub enum ArtifactKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum VerdictTier {
+    NotAnalysed,
     OpaquePacked,
     HighRisk,
     Suspicious,

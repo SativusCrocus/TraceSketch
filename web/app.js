@@ -76,7 +76,7 @@ worker.onmessage = (e) => {
     drainQueue();
   } else if (msg.type === "ERROR") {
     workerBusy = false;
-    statusText.textContent = `Error: ${msg.message}`;
+    statusText.textContent = `Not analysed — ${msg.message}`;
     drainQueue();
   }
 };
@@ -153,7 +153,7 @@ function selectArtifact(idx) {
   emptyState.classList.add("hidden");
   inspector.classList.remove("hidden");
 
-  statusText.textContent = `Analyzed ${r.artifact_name} locally`;
+  statusText.textContent = r.verdict_tier === "NOT_ANALYSED" ? "Not analysed · No usable result" : `Analyzed ${r.artifact_name} locally`;
   metricLatency.textContent = `${elapsedMs} ms`;
   const mbps = elapsedMs > 0 ? (sizeBytes / (1024 * 1024)) / (elapsedMs / 1000) : 0;
   metricThroughput.textContent = `${mbps.toFixed(1)} MB/s`;
@@ -193,6 +193,10 @@ function kv(k, v) {
 }
 
 function renderDeepDna(r) {
+  if (r.verdict_tier === "NOT_ANALYSED") {
+    dnaGrid.textContent = r.fail_closed_reason;
+    return;
+  }
   const cards = [];
 
   // 1. Entropy & Unpacking
@@ -252,8 +256,8 @@ function renderDeepDna(r) {
       <h3>Package &amp; AST DNA (${escHtml(p.ecosystem)})</h3>
       ${p.package_name ? kv("Package Name", p.package_name) : ""}
       ${kv("Files Inspected", p.files_inspected)}
-      ${kv("Glassworm UTF-8 Flagged", gw.flagged ? `YES (${gw.variation_selector_count} VS + ${gw.supplementary_selector_count} SuppVS + ${gw.bidi_override_count} BiDi)` : "NO")}
-      ${gw.decoded_payload_preview ? `<div class="decoded-box mono"><strong>Decoded Glassworm Payload:</strong><br/>${escHtml(gw.decoded_payload_preview)}</div>` : ""}
+      ${kv("Unicode clue", gw.flagged ? `YES (${gw.variation_selector_count} VS + ${gw.supplementary_selector_count} SuppVS + ${gw.bidi_override_count} BiDi)` : "NO")}
+      ${gw.decoded_payload_preview ? `<div class="decoded-box mono"><strong>Decoded selector preview:</strong><br/>${escHtml(gw.decoded_payload_preview)}</div>` : ""}
       ${cfgRows}
       ${p.suspicious_hooks.length ? `<div class="pill-list">${p.suspicious_hooks.map((h) => `<span class="pill danger">${escHtml(h)}</span>`).join("")}</div>` : ""}
       ${p.js_ast_sinks.length ? `<div class="pill-list">${p.js_ast_sinks.map((s) => `<span class="pill">${escHtml(s)}</span>`).join("")}</div>` : ""}
@@ -279,6 +283,10 @@ function renderDeepDna(r) {
 }
 
 function renderKinship(r) {
+  if (r.verdict_tier === "NOT_ANALYSED") {
+    kinshipView.textContent = "No family comparison available. This file was not analysed.";
+    return;
+  }
   if (r.attribution_suppressed) {
     kinshipView.innerHTML = `<div class="kinship-card">
       <h3 style="color:var(--opaque);margin-top:0">Fail-Closed Visibility Guard Triggered</h3>
@@ -341,6 +349,10 @@ function renderDiff() {
   const b = sessionHistory[Number(diffRight.value)]?.bundle.report;
   if (!a || !b) return;
 
+  if ([a,b].some(r => r.verdict_tier === "NOT_ANALYSED")) {
+    diffOutput.textContent = "Comparison unavailable. At least one selected file was not analysed.";
+    return;
+  }
   const row = (label, va, vb) => `<tr><td>${escHtml(label)}</td><td class="mono">${escHtml(va)}</td><td class="mono">${escHtml(vb)}</td></tr>`;
   diffOutput.innerHTML = `<table class="diff-table">
     <thead><tr><th>Metric</th><th>${escHtml(a.artifact_name)}</th><th>${escHtml(b.artifact_name)}</th></tr></thead>
@@ -395,6 +407,20 @@ el("btn-clear-history").addEventListener("click", () => {
   renderHistory();
 });
 
+async function readArtifact(file) {
+  if (file.size > 32 * 1024 * 1024) {
+    showToast("Not analysed. Choose files up to 32 MiB each.");
+    return;
+  }
+  try {
+    enqueueBuffer(await file.arrayBuffer(), file.name);
+  } catch {
+    const message = file.name + " — Not analysed. Could not read the file.";
+    statusText.textContent = message;
+    showToast(message);
+  }
+}
+
 // Drag & drop multi-file
 dropzone.addEventListener("click", () => fileInput.click());
 dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
@@ -403,14 +429,12 @@ dropzone.addEventListener("drop", async (e) => {
   e.preventDefault();
   dropzone.classList.remove("dragover");
   for (const file of Array.from(e.dataTransfer?.files || [])) {
-    if (file.size > 32 * 1024 * 1024) { showToast("Choose files up to 32 MiB each."); continue; }
-    enqueueBuffer(await file.arrayBuffer(), file.name);
+    await readArtifact(file);
   }
 });
 fileInput.addEventListener("change", async () => {
   for (const file of Array.from(fileInput.files || [])) {
-    if (file.size > 32 * 1024 * 1024) { showToast("Choose files up to 32 MiB each."); continue; }
-    enqueueBuffer(await file.arrayBuffer(), file.name);
+    await readArtifact(file);
   }
   fileInput.value = "";
 });
@@ -610,15 +634,21 @@ function showFinding(r) {
   const coverage = (r.analysis_coverage_ratio * 100).toFixed(1);
   const unicode = r.package_dna?.glassworm?.flagged;
   const opaque = r.verdict_tier === "OPAQUE_PACKED";
-  const [title, detail] = opaque
+  const [title, detail] = r.verdict_tier === "NOT_ANALYSED"
+    ? ["Not analysed", r.artifact_size_bytes === 0
+        ? "This file is empty. Choose a non-empty copy to get a result."
+        : "No readable content was found in a supported format. Check the file format and encoding, then try again."]
+    : opaque
     ? ["Too little is visible", "Coverage is below 40%. TraceSketch withholds a family match. Request an unpacked copy before making a decision."]
+    : unicode && r.verdict_tier === "BENIGN_BASELINE"
+      ? ["Unicode clue only", "Formatting characters can be legitimate. Their presence alone does not establish malicious behaviour."]
     : unicode
       ? ["Hidden Unicode detected", "Characters you may not see in the source can carry data. Review the indicators in Evidence before installing this package."]
-      : r.risk_signals.length
+      : r.verdict_tier !== "BENIGN_BASELINE"
         ? ["Review the flagged patterns", "Check the evidence against a known version from the publisher before trusting this file."]
         : ["No risk signals flagged", "Static analysis can miss behaviour. Verify the source and signature before using this file."];
   el("finding").innerHTML = '<div><small>ASSESSMENT</small><h2>' + title + '</h2><p>' + detail +
-    '</p></div><div><small>ANALYSIS COVERAGE</small><strong>' + coverage +
+    '</p></div><div><small>ESTIMATED COVERAGE</small><strong>' + coverage +
     '%</strong><meter min="0" max="100" value="' + coverage + '" aria-label="Analysis coverage"></meter></div>';
 }
 const cinema = el("cinema");
@@ -631,7 +661,6 @@ document.addEventListener("drop", async e => {
   e.preventDefault();
   if (dropzone.contains(e.target)) return;
   for (const file of e.dataTransfer.files) {
-    if (file.size > 32 * 1024 * 1024) { showToast("Choose files up to 32 MiB each."); continue; }
-    enqueueBuffer(await file.arrayBuffer(), file.name);
+    await readArtifact(file);
   }
 });

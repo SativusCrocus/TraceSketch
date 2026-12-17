@@ -148,11 +148,11 @@ pub fn analyze_artifact(bytes: &[u8], opts: &AnalyzeOptions) -> TraceSketchBundl
             }
             traits_for_kinship.insert(format!("ecosystem:{}", pkg_rep.ecosystem));
 
-            if pkg_rep.glassworm.flagged {
+            if corroborated_unicode(&pkg_rep) {
                 imports_for_kinship.insert("glassworm:variation_selectors".to_string());
                 traits_for_kinship.insert("glassworm:unicode_stego".to_string());
                 risk_signals.push(format!(
-                    "Glassworm Unicode stego ({} VS, {} BiDi)",
+                    "Unicode markers with execution indicators ({} VS, {} BiDi)",
                     pkg_rep.glassworm.variation_selector_count
                         + pkg_rep.glassworm.supplementary_selector_count,
                     pkg_rep.glassworm.bidi_override_count
@@ -210,6 +210,14 @@ pub fn analyze_artifact(bytes: &[u8], opts: &AnalyzeOptions) -> TraceSketchBundl
         network_dna_report.as_ref(),
     ));
 
+    let unavailable = bytes.is_empty()
+        || package_dna_report.as_ref().is_some_and(|p| p.files_inspected == 0 && p.python_bytecode_modules.is_empty())
+        || network_dna_report.as_ref().is_some_and(|n| n.packets_or_entries_parsed == 0)
+        || binary_dna_report.as_ref().is_some_and(|b| b.format == "RAW_BINARY"
+            && unpack_outcome.report.packer_detected.is_none()
+            && !unpack_outcome.report.pyinstaller_carchive_detected
+            && b.go_recovered_functions.is_empty() && b.rust_crate_leaks.is_empty());
+    let analysis_coverage_ratio = if unavailable { 0.0 } else { analysis_coverage_ratio };
     let kinship_bytes = unpack_outcome.unpacked_payload.as_deref().unwrap_or(bytes);
     let mut kinship = score_kinship(
         kinship_bytes,
@@ -220,7 +228,14 @@ pub fn analyze_artifact(bytes: &[u8], opts: &AnalyzeOptions) -> TraceSketchBundl
 
     let mut attribution_suppressed = false;
     let mut fail_closed_reason = None;
-    let verdict_tier = if analysis_coverage_ratio < FAIL_CLOSED_COVERAGE_THRESHOLD {
+    let verdict_tier = if unavailable {
+        let reason = if bytes.is_empty() { "Empty file" } else { "No readable content in a supported format" };
+        attribution_suppressed = true;
+        fail_closed_reason = Some(reason.to_string());
+        kinship = Default::default();
+        risk_signals = vec![format!("Not analysed: {reason}")];
+        VerdictTier::NotAnalysed
+    } else if analysis_coverage_ratio < FAIL_CLOSED_COVERAGE_THRESHOLD {
         attribution_suppressed = true;
         let reason = format!(
             "analysis_coverage_ratio ({:.2}) < {:.2}: opaque/packed payload ({}) — family attribution suppressed",
@@ -285,6 +300,7 @@ pub fn reports_to_sarif_json(reports: &[TraceSketchReport]) -> String {
     let mut results = Vec::new();
     for rep in reports {
         let (rule_id, level) = match rep.verdict_tier {
+            VerdictTier::NotAnalysed => ("TRACESKETCH_NOT_ANALYSED", "warning"),
             VerdictTier::HighRisk => ("TRACESKETCH_HIGH_RISK", "error"),
             VerdictTier::OpaquePacked => ("TRACESKETCH_OPAQUE_PACKED", "warning"),
             VerdictTier::Suspicious => ("TRACESKETCH_SUSPICIOUS", "warning"),
@@ -325,6 +341,7 @@ pub fn reports_to_sarif_json(reports: &[TraceSketchReport]) -> String {
                     "informationUri": "https://tracesketch.dev",
                     "rules": [
                         { "id": "TRACESKETCH_HIGH_RISK", "shortDescription": { "text": "High-risk Digital DNA phenotype or supply-chain steganography detected" } },
+                        { "id": "TRACESKETCH_NOT_ANALYSED", "shortDescription": { "text": "No usable analysis" } },
                         { "id": "TRACESKETCH_OPAQUE_PACKED", "shortDescription": { "text": "Fail-closed guard: analysis coverage < 40% (opaque/VM-packed artifact)" } },
                         { "id": "TRACESKETCH_SUSPICIOUS", "shortDescription": { "text": "Suspicious binary, package, or network phenotype markers" } }
                     ]
@@ -339,6 +356,7 @@ pub fn reports_to_sarif_json(reports: &[TraceSketchReport]) -> String {
 impl TraceSketchReport {
     pub fn verdict_tier_label(&self) -> &'static str {
         match self.verdict_tier {
+            VerdictTier::NotAnalysed => "NOT_ANALYSED",
             VerdictTier::OpaquePacked => "OPAQUE_PACKED",
             VerdictTier::HighRisk => "HIGH_RISK",
             VerdictTier::Suspicious => "SUSPICIOUS",
@@ -493,13 +511,21 @@ fn compute_coverage_ratio(
     0.50
 }
 
+// Unicode metadata alone must affect neither lineage nor severity.
+fn corroborated_unicode(pkg: &schema::PackageDnaReport) -> bool {
+    pkg.glassworm.flagged
+        && pkg.glassworm.supplementary_selector_count > 0
+        && pkg.js_ast_sinks.iter().any(|sink| matches!(sink.as_str(),
+            "call:eval" | "call:Function" | "new:Function" | "call:exec" | "call:execSync" | "call:spawn"))
+}
+
 fn classify_verdict_tier(
     risk_signals: &[String],
     kinship: &crate::schema::KinshipReport,
     pkg: Option<&crate::schema::PackageDnaReport>,
     net: Option<&crate::schema::NetworkDnaReport>,
 ) -> VerdictTier {
-    let has_glassworm = pkg.map(|p| p.glassworm.flagged).unwrap_or(false);
+    let has_glassworm = pkg.is_some_and(corroborated_unicode);
     let has_impersonation = net
         .map(|n| !n.impersonation_mismatches.is_empty())
         .unwrap_or(false);
